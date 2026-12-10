@@ -1,81 +1,171 @@
 # Daymark
 
-A personal to-do list web app for the ATF AI Challenge warmup. Users sign up, create task lists and tick off tasks on any device. Each user can see only their own data.
+Daymark is a to-do list web app built for the **ATF AI Challenge warmup exercise**.
+You create an account, make task lists (School, Work, Personal…), add tasks and tick them off. Your tasks are saved online, so you see the same lists on your phone and your laptop. Nobody else can see them.
 
-**Live URL:** https://YOUR-APP.onrender.com  
-**Judge account:** see [Test account](#test-account)
-
-## Features
-- Register, log in and log out, with sessions that survive a page refresh
-- Create, rename and delete lists (deleting a list asks for confirmation and removes its tasks)
-- Add, edit, complete, reopen and delete tasks
-- Open-task count for each list, plus total, completed and open counts on the dashboard
-- Data stored in PostgreSQL and kept separate for each user
-- Responsive interface for phone, tablet and desktop
-
-## Tech stack
-| Layer | Tech |
+| | |
 |---|---|
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
-| Auth | Argon2id password hashing, server-side sessions in an HttpOnly cookie, CSRF header token |
-| Database | PostgreSQL (Neon) |
-| Frontend | React (Vite), served by FastAPI from the same domain |
-| Hosting | Render (app), Neon (database), GitHub (code) |
+| **Live app** | https://YOUR-APP.onrender.com *(update after deploying)* |
+| **Source code** | https://github.com/sankofagroupGH/sankofa_warm_up_exercise |
+| **Judge login** | See [Test account for judges](#test-account-for-judges) |
 
-## Architecture
+---
+
+## What you can do
+
+- **Accounts:** sign up with email and password, log in and log out. You stay logged in when you refresh the page.
+- **Lists:** create a list, rename it, or delete it. Deleting asks you to confirm first and also removes the list's tasks.
+- **Tasks:** add a task, edit its text, mark it done, reopen it, or delete it.
+- **Counts:** each list shows how many tasks are still open. The dashboard shows total, completed and open tasks.
+- **Privacy:** you only ever see your own lists and tasks.
+- **Works everywhere:** the layout fits phones, tablets and desktops.
+
+---
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Backend | Python 3.12, FastAPI |
+| Database | PostgreSQL on Neon, through SQLAlchemy 2 (ORM) and Alembic (migrations) |
+| Login and security | Argon2id password hashing, server-side sessions in an HttpOnly cookie, CSRF protection |
+| Frontend | React (Vite), served by the backend from the same web address |
+| Hosting | Render for the app, Neon for the database, GitHub for the code |
+
+---
+
+## How it works
+
 ```
-Browser (React)
-   │  fetch /api/...  (same origin, session cookie)
-FastAPI
-   ├─ routers/auth.py    register · login · logout · me
-   ├─ routers/lists.py   lists + tasks inside a list
-   ├─ routers/tasks.py   edit / complete / delete a task
-   ├─ deps.py            current user, CSRF check, ownership checks
-   └─ security.py        Argon2id, session tokens, cookies
-SQLAlchemy ORM → PostgreSQL
+ Browser (React app)
+        │   calls /api/...  (same web address, login cookie sent automatically)
+        ▼
+ FastAPI backend
+   ├── auth      → sign up, log in, log out, "who am I"
+   ├── lists     → create, read, rename, delete lists
+   ├── tasks     → add, edit, complete, reopen, delete tasks
+   └── security  → checks who you are and that you own what you're changing
+        │
+        ▼
+ PostgreSQL database (Neon)
 ```
-The app works out who the user is only from the server-side session. Every list and task query filters on `user_id = current user`. A request for another user's data gets a **404**, so IDs don't reveal whether that data exists.
+
+**How your data stays private**
+
+- Passwords are never stored as plain text. They are hashed with Argon2id, and the hash is never sent back in any response.
+- Logging in creates a session on the server. The browser only holds a random token in an **HttpOnly** cookie, which JavaScript cannot read, so a malicious script can't steal it. Logging out deletes the session, so the old cookie stops working.
+- Every request that changes data must also send a **CSRF token**. This stops other websites from making changes using your login.
+- The server always works out who you are from your session, never from anything the browser claims. Every database query is limited to your own data.
+- If you try to open someone else's list or task, the server answers **404 Not Found**. It doesn't even confirm that the item exists.
+
+---
+
+## Project structure
+
+```
+sankofa_warm_up_exercise/
+├── app/
+│   ├── main.py            # starts the app, adds security headers, serves the frontend
+│   ├── config.py          # reads settings from environment variables
+│   ├── database.py        # database connection
+│   ├── models.py          # database tables
+│   ├── schemas.py         # input checks and response shapes
+│   ├── security.py        # password hashing, sessions, cookies
+│   ├── deps.py            # "who is logged in", CSRF check, ownership check
+│   └── routers/
+│       ├── auth.py        # /api/auth/...
+│       ├── lists.py       # /api/lists/...
+│       └── tasks.py       # /api/tasks/...
+├── alembic/               # database migrations (creates the tables)
+├── scripts/seed_demo.py   # creates the judge account with sample data
+├── tests/                 # automated tests
+├── frontend/              # React app source
+├── render.yaml            # deployment settings for Render
+├── requirements.txt       # Python packages
+├── .env.example           # template for your settings (no real secrets)
+└── README.md
+```
+
+---
 
 ## Database
-| Table | Key fields |
+
+| Table | What it stores |
 |---|---|
-| `users` | id, email (unique), password_hash, created_at, updated_at |
-| `task_lists` | id, user_id → users (ON DELETE CASCADE), name, timestamps |
-| `tasks` | id, list_id → task_lists (ON DELETE CASCADE), title, is_completed, timestamps |
-| `sessions` | id, user_id → users, token_hash (SHA-256), csrf_token, expires_at |
+| `users` | id, email (must be unique), password_hash, created_at, updated_at |
+| `task_lists` | id, user_id (owner), name, created_at, updated_at |
+| `tasks` | id, list_id (parent list), title, is_completed, created_at, updated_at |
+| `sessions` | id, user_id, token_hash, csrf_token, expires_at |
 
-## API
-| Method | Endpoint | Purpose |
+- One user has many lists, and one list has many tasks.
+- Foreign keys use `ON DELETE CASCADE`, so deleting a list deletes its tasks automatically.
+- Open tasks for a list = total tasks − completed tasks.
+
+---
+
+## API reference
+
+All endpoints start with `/api`. Request and response bodies are JSON.
+
+### Authentication
+| Method | Endpoint | What it does |
 |---|---|---|
-| POST | `/api/auth/register` | Create account `{email, password}` (password ≥ 8 chars) |
-| POST | `/api/auth/login` | Log in `{email, password}` |
-| POST | `/api/auth/logout` | End session |
-| GET | `/api/auth/me` | Current user + `csrf_token` |
-| GET | `/api/lists` | `{lists:[{id,name,total_tasks,completed_tasks,open_tasks}], total_tasks, completed_tasks, open_tasks}` |
-| POST | `/api/lists` | Create list `{name}` |
-| GET | `/api/lists/{id}` | One list with counts |
-| PATCH | `/api/lists/{id}` | Rename `{name}` |
-| DELETE | `/api/lists/{id}` | Delete list and its tasks |
-| GET | `/api/lists/{id}/tasks` | Tasks in a list (open first) |
-| POST | `/api/lists/{id}/tasks` | Add task `{title}` |
-| PATCH | `/api/tasks/{id}` | `{title}` to edit, `{is_completed: true/false}` to complete/reopen |
-| DELETE | `/api/tasks/{id}` | Delete task |
+| POST | `/api/auth/register` | Create an account. Body: `{"email", "password"}`. Password must be at least 8 characters. |
+| POST | `/api/auth/login` | Log in. Body: `{"email", "password"}` |
+| POST | `/api/auth/logout` | Log out and end the session |
+| GET | `/api/auth/me` | Get the logged-in user and their `csrf_token` |
 
-Interactive docs are at `/docs` when running locally (hidden in production).
+### Lists
+| Method | Endpoint | What it does |
+|---|---|---|
+| GET | `/api/lists` | All your lists with task counts, plus overall totals (for the dashboard) |
+| POST | `/api/lists` | Create a list. Body: `{"name"}` |
+| GET | `/api/lists/{id}` | One list with its counts |
+| PATCH | `/api/lists/{id}` | Rename a list. Body: `{"name"}` |
+| DELETE | `/api/lists/{id}` | Delete a list and all its tasks |
 
-### Calling the API from the frontend
-1. Send every request with `credentials: "include"`.
-2. Login, register and `/api/auth/me` return a `csrf_token`. Keep it in memory and send it as the `X-CSRF-Token` header on every POST, PATCH and DELETE.
-3. On app load, call `GET /api/auth/me`. A **401** means not signed in, so redirect to login.
-4. Errors come back as `{ "detail": "..." }`. For validation errors (422), `detail` is a list.
+### Tasks
+| Method | Endpoint | What it does |
+|---|---|---|
+| GET | `/api/lists/{id}/tasks` | All tasks in a list, open ones first |
+| POST | `/api/lists/{id}/tasks` | Add a task. Body: `{"title"}` |
+| PATCH | `/api/tasks/{id}` | Edit with `{"title"}`, complete with `{"is_completed": true}`, reopen with `{"is_completed": false}` |
+| DELETE | `/api/tasks/{id}` | Delete a task |
+
+### Response codes
+| Code | Meaning |
+|---|---|
+| 200 / 201 / 204 | Success |
+| 401 | Not logged in |
+| 403 | CSRF token missing or wrong |
+| 404 | Not found, or it isn't yours |
+| 409 | That email is already registered |
+| 422 | Invalid input, such as an empty name or a bad email |
+
+When the app runs locally, you can try every endpoint at **http://localhost:8000/docs**. This page is turned off in production.
+
+---
+
+## For the frontend: calling the API
+
+1. Send every request with `credentials: "include"` so the login cookie goes along with it.
+2. Login, register and `/api/auth/me` all return a `csrf_token`. Keep it in memory and send it as the **`X-CSRF-Token`** header on every POST, PATCH and DELETE.
+3. When the app loads, call `GET /api/auth/me`. A **401** means the user isn't logged in, so show the login page.
+4. Errors look like `{"detail": "message"}`. For 422 errors, `detail` is a list of problems.
+
+Helper you can copy:
 
 ```js
 let csrf = null;
-async function api(path, { method = "GET", body } = {}) {
+
+export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {
     method,
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...(csrf && method !== "GET" ? { "X-CSRF-Token": csrf } : {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(csrf && method !== "GET" ? { "X-CSRF-Token": csrf } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 204) return null;
@@ -84,63 +174,137 @@ async function api(path, { method = "GET", body } = {}) {
   if (!res.ok) throw Object.assign(new Error("API error"), { status: res.status, data });
   return data;
 }
+
+// Examples
+// await api("/api/auth/login", { method: "POST", body: { email, password } });
+// await api("/api/lists");
+// await api("/api/lists", { method: "POST", body: { name: "School" } });
+// await api(`/api/tasks/${id}`, { method: "PATCH", body: { is_completed: true } });
 ```
-For local development, add a proxy to `vite.config.js` so the frontend and API share one origin:
+
+During development, add this to `frontend/vite.config.js` so React and the API share one address:
+
 ```js
 server: { proxy: { "/api": "http://localhost:8000" } }
 ```
 
-## Run locally
-```bash
-git clone https://github.com/Fadel333/atf-todo-warmup.git
-cd atf-todo-warmup
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env        # then set DATABASE_URL and SECRET_KEY
-alembic upgrade head        # create the tables
-uvicorn app.main:app --reload
-```
-Open http://localhost:8000/docs. With no `DATABASE_URL` set, the app falls back to a local SQLite file, which is fine for quick testing.
+---
 
-### Environment variables
-| Name | Purpose |
-|---|---|
-| `DATABASE_URL` | Postgres connection string (Neon's `postgresql://...` works as is) |
-| `SECRET_KEY` | Random secret for production |
-| `ENVIRONMENT` | `production` turns on Secure cookies, HSTS and hides `/docs` |
-| `SESSION_DAYS` | Session lifetime in days (default 7) |
-| `CORS_ORIGINS` | Only needed if the frontend runs on another origin |
-| `FRONTEND_DIST` | Folder with the built React app (default `frontend_dist`) |
+## Run it on your computer
 
-### Migrations
+You need **Python 3.11 or newer** and **Git**.
+
+**1. Get the code**
 ```bash
-alembic upgrade head                                   # apply
-alembic revision --autogenerate -m "describe change"   # after changing models.py
+git clone https://github.com/sankofagroupGH/sankofa_warm_up_exercise.git
+cd sankofa_warm_up_exercise
 ```
 
-### Tests
-```bash
-pytest -q
-```
-The tests cover registration, duplicate and empty input, login and logout, killing the session cookie, CSRF, the full list and task flow, open-task counts, and cross-user access attempts.
+**2. Create a virtual environment and install packages**
 
-## Deploy (Render + Neon)
-1. Create a Neon project and copy its connection string.
-2. Build the frontend (`npm run build`) and copy the `dist/` folder into this repo as `frontend_dist/`. Commit it, or build it in Render's build command.
-3. In Render, create a new Blueprint from this repo (it reads `render.yaml`) and set `DATABASE_URL`.
-4. Each start runs `alembic upgrade head`, then Uvicorn. Render provides HTTPS.
-5. Create the judge account (in the Render Shell):
+Windows:
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+```
+
+Mac / Linux:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+**3. Add your settings**
+
+Copy `.env.example` to a new file called `.env` and fill it in:
+```
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+SECRET_KEY=any-long-random-text
+ENVIRONMENT=development
+```
+To generate a secret key:
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+If you leave out `DATABASE_URL`, the app uses a local SQLite file instead, which is fine for quick testing.
+
+**4. Create the database tables**
+```bash
+python -m alembic upgrade head
+```
+
+**5. Start the app**
+```bash
+python -m uvicorn app.main:app --reload
+```
+Open **http://localhost:8000/docs** to try the API.
+
+**6. Run the tests (optional)**
+```bash
+python -m pytest -q
+```
+The tests check sign-up, duplicate and empty input, login and logout, that old cookies stop working after logout, CSRF protection, the full list and task flow, open-task counts, and that one user cannot read or change another user's data.
+
+---
+
+## Settings (environment variables)
+
+| Name | Needed? | What it does |
+|---|---|---|
+| `DATABASE_URL` | Yes | Postgres connection string from Neon |
+| `SECRET_KEY` | Yes | Long random secret |
+| `ENVIRONMENT` | Yes | Set to `production` on Render. This turns on secure cookies and HTTPS-only headers, and hides `/docs`. |
+| `SESSION_DAYS` | No | How many days a login lasts (default 7) |
+| `CORS_ORIGINS` | No | Only needed if the frontend is hosted at a different address |
+| `FRONTEND_DIST` | No | Folder holding the built React app (default `frontend_dist`) |
+
+`.env` is listed in `.gitignore` and is never committed. Only `.env.example`, which has no real secrets, is in the repo.
+
+---
+
+## Database migrations
+
+```bash
+python -m alembic upgrade head                                   # create or update tables
+python -m alembic revision --autogenerate -m "describe change"   # after editing models.py
+```
+
+---
+
+## Deployment (Render + Neon)
+
+1. **Database:** create a free project on [neon.tech](https://neon.tech) and copy the connection string.
+2. **Frontend build:** in `frontend/`, run `npm install && npm run build`, then copy the `dist/` folder to the project root as `frontend_dist/`. The backend serves it automatically.
+3. **Render:** go to **New + → Blueprint**, pick this repo, and paste the Neon string as `DATABASE_URL`. `render.yaml` sets everything else.
+4. **Start-up:** each deploy runs `alembic upgrade head` (creates the tables), then starts the server. Render provides HTTPS automatically.
+5. **Check:** open `https://YOUR-APP.onrender.com/api/health`. It should show `{"status": "ok"}`.
+6. **Judge account:** in Render's **Shell** tab, run:
    ```bash
-   DEMO_EMAIL=judge@daymark.app DEMO_PASSWORD='choose-one' python -m scripts.seed_demo
+   DEMO_EMAIL=judge@daymark.app DEMO_PASSWORD='your-password' python -m scripts.seed_demo
    ```
 
-## Test account
-- **Email:** judge@daymark.app
-- **Password:** _(fill in)_
+---
 
-It contains 3 lists with a mix of open and completed tasks.
+## Test account for judges
+
+| | |
+|---|---|
+| **App** | https://YOUR-APP.onrender.com |
+| **Email** | judge@daymark.app |
+| **Password** | *(add here)* |
+
+The account has 3 lists (Work, Personal, Reading) with a mix of open and completed tasks.
+
+---
 
 ## Known limitations
-- No password reset or social login yet (stretch goals).
-- There is no rate limiting on login attempts.
-- Render's free tier sleeps when idle, so the first request can take around 30 seconds.
+
+- Password reset and Google or GitHub login are not built yet (stretch goals).
+- Login attempts are not rate-limited.
+- Render's free plan puts the app to sleep when nobody uses it, so the first visit after a quiet period can take about 30 seconds to load.
+
+---
+
+*Built by Team Sankofa for the ATF AI Challenge.*
