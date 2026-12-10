@@ -2,6 +2,7 @@ services:
   - type: web
     name: daymark
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
     healthCheckPath: /api/health
@@ -13,4 +14,4 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        sync: false   # paste your Neon connection string in the Render dashboard
+        sync: false    
