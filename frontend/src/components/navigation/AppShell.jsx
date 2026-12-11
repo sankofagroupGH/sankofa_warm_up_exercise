@@ -1,15 +1,56 @@
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, Outlet } from 'react-router-dom'
+import { Outlet, useNavigate } from 'react-router-dom'
 import Brand from '../common/Brand.jsx'
 import Button from '../common/Button.jsx'
 import PrimaryNavigation from './PrimaryNavigation.jsx'
+import useAuth from '../../hooks/useAuth.js'
+
+function AccountPanel({ email, isLoggingOut, onLogout, logoutError }) {
+  return (
+    <div className="account-panel">
+      <p className="account-panel__label">Signed in as</p>
+      <p className="account-panel__email" title={email}>{email}</p>
+      {logoutError && <p className="notice notice--error account-panel__error" role="alert">{logoutError}</p>}
+      <Button
+        className="account-panel__logout"
+        disabled={isLoggingOut}
+        onClick={onLogout}
+        type="button"
+        variant="secondary"
+      >
+        {isLoggingOut ? 'Signing out…' : 'Log out'}
+      </Button>
+    </div>
+  )
+}
 
 function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
 
   function closeMenu() {
     setMenuOpen(false)
+  }
+
+  async function handleLogout() {
+    if (isLoggingOut) return
+    setIsLoggingOut(true)
+    setLogoutError('')
+
+    try {
+      await logout()
+      closeMenu()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      // AuthContext centrally clears the session and ProtectedRoute redirects on 401.
+      if (error.status !== 401) setLogoutError(error.message || 'Could not log out. Please try again.')
+    } finally {
+      setIsLoggingOut(false)
+    }
   }
 
   return (
@@ -19,8 +60,12 @@ function AppShell() {
         <Brand />
         <PrimaryNavigation />
         <div className="app-sidebar__footer">
-          <p className="app-sidebar__caption">A little progress, every day.</p>
-          <Link className="account-link" onClick={closeMenu} to="/login">Sign in</Link>
+          <AccountPanel
+            email={user?.email ?? ''}
+            isLoggingOut={isLoggingOut}
+            logoutError={logoutError}
+            onLogout={handleLogout}
+          />
         </div>
       </aside>
 
@@ -41,7 +86,12 @@ function AppShell() {
 
         <div className={`mobile-nav-panel${menuOpen ? ' is-open' : ''}`} id="mobile-navigation" hidden={!menuOpen}>
           <PrimaryNavigation onNavigate={closeMenu} />
-          <Link className="account-link" onClick={closeMenu} to="/login">Sign in</Link>
+          <AccountPanel
+            email={user?.email ?? ''}
+            isLoggingOut={isLoggingOut}
+            logoutError={logoutError}
+            onLogout={handleLogout}
+          />
         </div>
 
         <main className="app-content" id="main-content" tabIndex="-1">

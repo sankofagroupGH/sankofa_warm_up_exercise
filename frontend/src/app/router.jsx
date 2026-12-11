@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom'
+import { ProtectedRoute, PublicOnlyRoute } from '../components/auth/ProtectedRoute.jsx'
 import AppShell from '../components/navigation/AppShell.jsx'
 import PublicLayout from '../layouts/PublicLayout.jsx'
 import DashboardPage from '../pages/DashboardPage.jsx'
@@ -9,17 +10,27 @@ import RegisterPage from '../pages/RegisterPage.jsx'
 
 export const router = createBrowserRouter([
   {
-    element: <PublicLayout />,
+    element: <PublicOnlyRoute />,
     children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
+      {
+        element: <PublicLayout />,
+        children: [
+          { path: '/login', element: <LoginPage /> },
+          { path: '/register', element: <RegisterPage /> },
+        ],
+      },
     ],
   },
   {
-    element: <AppShell />,
+    element: <ProtectedRoute />,
     children: [
-      { path: '/', element: <DashboardPage /> },
-      { path: '/lists/:listId', element: <ListDetailsPage /> },
+      {
+        element: <AppShell />,
+        children: [
+          { path: '/', element: <DashboardPage /> },
+          { path: '/lists/:listId', element: <ListDetailsPage /> },
+        ],
+      },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

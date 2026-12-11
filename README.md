@@ -110,7 +110,7 @@ All endpoints start with `/api`. Request and response bodies are JSON.
 ### Authentication
 | Method | Endpoint | What it does |
 |---|---|---|
-| POST | `/api/auth/register` | Create an account. Body: `{"email", "password"}`. Password must be at least 8 characters. |
+| POST | `/api/auth/register` | Submit registration. Body: `{"email", "password"}`. Password must be at least 8 characters. Returns the same generic `202` message whether the address is new or already registered; then log in. |
 | POST | `/api/auth/login` | Log in. Body: `{"email", "password"}` |
 | POST | `/api/auth/logout` | Log out and end the session |
 | GET | `/api/auth/me` | Get the logged-in user and their `csrf_token` |
@@ -135,11 +135,11 @@ All endpoints start with `/api`. Request and response bodies are JSON.
 ### Response codes
 | Code | Meaning |
 |---|---|
-| 200 / 201 / 204 | Success |
+| 200 / 201 / 202 / 204 | Success or generic registration acknowledgement |
 | 401 | Not logged in |
 | 403 | CSRF token missing or wrong |
 | 404 | Not found, or it isn't yours |
-| 409 | That email is already registered |
+| 429 | Too many login or registration attempts; check `Retry-After` |
 | 422 | Invalid input, such as an empty name or a bad email |
 
 When the app runs locally, you can try every endpoint at **http://localhost:8000/docs**. This page is turned off in production.
@@ -149,7 +149,7 @@ When the app runs locally, you can try every endpoint at **http://localhost:8000
 ## For the frontend: calling the API
 
 1. Send every request with `credentials: "include"` so the login cookie goes along with it.
-2. Login, register and `/api/auth/me` all return a `csrf_token`. Keep it in memory and send it as the **`X-CSRF-Token`** header on every POST, PATCH and DELETE.
+2. Login and `/api/auth/me` return a `csrf_token`. Keep it in memory and send it as the **`X-CSRF-Token`** header on every authenticated POST, PATCH and DELETE. Registration returns only a generic acknowledgement and does not create a session.
 3. When the app loads, call `GET /api/auth/me`. A **401** means the user isn't logged in, so show the login page.
 4. Errors look like `{"detail": "message"}`. For 422 errors, `detail` is a list of problems.
 
@@ -245,7 +245,7 @@ Open **http://localhost:8000/docs** to try the API.
 ```bash
 python -m pytest -q
 ```
-The tests check sign-up, duplicate and empty input, login and logout, that old cookies stop working after logout, CSRF protection, the full list and task flow, open-task counts, and that one user cannot read or change another user's data.
+The tests cover generic registration acknowledgements, registration and login rate limits, validation redaction, session lifetime and cleanup, Origin/Fetch Metadata checks, login and logout, CSRF protection, the full list/task flow, and user data isolation.
 
 ---
 
@@ -257,10 +257,19 @@ The tests check sign-up, duplicate and empty input, login and logout, that old c
 | `SECRET_KEY` | Yes | Long random secret |
 | `ENVIRONMENT` | Yes | Set to `production` on Render. This turns on secure cookies and HTTPS-only headers, and hides `/docs`. |
 | `SESSION_DAYS` | No | How many days a login lasts (default 7) |
+| `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | No | Login attempt window (default 900 seconds) |
+| `LOGIN_RATE_LIMIT_PAIR_MAX_ATTEMPTS` | No | Maximum login attempts for one IP/email pair in the window (default 5) |
+| `LOGIN_RATE_LIMIT_IP_MAX_ATTEMPTS` | No | Maximum login attempts per IP in the window (default 60) |
+| `REGISTRATION_RATE_LIMIT_WINDOW_SECONDS` | No | Registration attempt window (default 3600 seconds) |
+| `REGISTRATION_RATE_LIMIT_PAIR_MAX_ATTEMPTS` | No | Maximum registration attempts for one IP/email pair in the window (default 3) |
+| `REGISTRATION_RATE_LIMIT_IP_MAX_ATTEMPTS` | No | Maximum registration attempts per IP in the window (default 10) |
+| `CLIENT_IP_SOURCE` | Production: `render` | Uses Render's appended rightmost `X-Forwarded-For` address; local default is `socket` |
 | `CORS_ORIGINS` | No | Only needed if the frontend is hosted at a different address |
 | `FRONTEND_DIST` | No | Folder holding the built React app (default `frontend_dist`) |
 
 `.env` is listed in `.gitignore` and is never committed. Only `.env.example`, which has no real secrets, is in the repo.
+
+In production, `SECRET_KEY` must be non-empty, non-default, and stable across all app workers and redeploys. Render generates it from `render.yaml`; retain it when deploying. Rotation changes the HMAC namespace used by the login and registration throttle buckets, so old counters no longer match new requests and are pruned after expiry. Session cookie tokens are random credentials and are not derived from this key.
 
 ---
 
@@ -275,12 +284,13 @@ python -m alembic revision --autogenerate -m "describe change"   # after editing
 
 ## Deployment (Render + Neon)
 
-1. **Database:** create a free project on [neon.tech](https://neon.tech) and copy the connection string.
-2. **Frontend build:** in `frontend/`, run `npm install && npm run build`, then copy the `dist/` folder to the project root as `frontend_dist/`. The backend serves it automatically.
-3. **Render:** go to **New + → Blueprint**, pick this repo, and paste the Neon string as `DATABASE_URL`. `render.yaml` sets everything else.
-4. **Start-up:** each deploy runs `alembic upgrade head` (creates the tables), then starts the server. Render provides HTTPS automatically.
+1. **Database:** create a project on [neon.tech](https://neon.tech) and copy the connection string.
+2. **Frontend build:** Render's Docker build runs `npm ci` and `npm run build`, then copies Vite's `dist/` output into the FastAPI image as `frontend_dist/`.
+3. **Render:** go to **New + → Blueprint**, pick this repo, and add the Neon string as `DATABASE_URL`. `render.yaml` generates `SECRET_KEY` and sets the production and Render client-IP modes.
+4. **Start-up:** each deploy runs `alembic upgrade head` before Uvicorn. Render provides HTTPS automatically.
 5. **Check:** open `https://YOUR-APP.onrender.com/api/health`. It should show `{"status": "ok"}`.
-6. **Judge account:** in Render's **Shell** tab, run:
+6. **Expired session cleanup:** configure a daily Render Cron Job using the same production `DATABASE_URL`, `ENVIRONMENT=production`, and the web service's `SECRET_KEY`; use Docker command `python -m app.cleanup_sessions`. Store/reuse secrets through Render's environment configuration, never in the repository. The command deletes only sessions whose indexed `expires_at` is past. A scheduled job is not included in `render.yaml`, so it must be set up separately.
+7. **Judge account:** in Render's **Shell** tab, run:
    ```bash
    DEMO_EMAIL=judge@daymark.app DEMO_PASSWORD='your-password' python -m scripts.seed_demo
    ```
@@ -301,8 +311,9 @@ The account has 3 lists (Work, Personal, Reading) with a mix of open and complet
 
 ## Known limitations
 
-- Password reset and Google or GitHub login are not built yet (stretch goals).
-- Login attempts are not rate-limited.
+- Password reset, email verification, and Google or GitHub login are not built yet. There is no email delivery provider configured; do not present registration as email-verified. Before adding verification, choose an email provider, a verified sender/domain, delivery credentials, and a token-expiration/resend policy.
+- Registration and login are rate-limited using shared database counters, but registration is not proof of control of the submitted email address.
+- Expired sessions stop authenticating at their expiry time. The daily cleanup job physically removes old rows and must be provisioned separately.
 - Render's free plan puts the app to sleep when nobody uses it, so the first visit after a quiet period can take about 30 seconds to load.
 
 ---

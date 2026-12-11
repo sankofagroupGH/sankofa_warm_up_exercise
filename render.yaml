@@ -1,17 +1,17 @@
 services:
   - type: web
     name: daymark
-    runtime: python
+    runtime: docker
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /api/health
     envVars:
       - key: ENVIRONMENT
         value: production
-      - key: PYTHON_VERSION
-        value: 3.12.7
+      - key: CLIENT_IP_SOURCE
+        value: render
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        sync: false    
+        sync: false
