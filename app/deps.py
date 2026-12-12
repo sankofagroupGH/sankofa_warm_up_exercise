@@ -3,6 +3,7 @@ import secrets
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.browser_security import validate_browser_request
 from app.database import get_db
 from app.models import TaskList, User, UserSession
 from app.security import SESSION_COOKIE, find_session
@@ -22,6 +23,7 @@ def get_current_session(
     # CSRF: every state-changing request must echo the session's CSRF token in a header.
     # A cross-site form can send the cookie but cannot read or set this header.
     if request.method in UNSAFE_METHODS:
+        validate_browser_request(request)
         if not csrf or not secrets.compare_digest(csrf, sess.csrf_token):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing or invalid CSRF token")
     return sess

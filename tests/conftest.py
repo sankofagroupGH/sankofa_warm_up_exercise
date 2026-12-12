@@ -24,7 +24,9 @@ def make_user(email="ama@example.com", password="secret123"):
     """A signed-in client that sends its CSRF token automatically."""
     c = TestClient(app)
     r = c.post("/api/auth/register", json={"email": email, "password": password})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
+    r = c.post("/api/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
     c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
     return c
 

@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 *.db
 __pycache__/
 *.pyc
@@ -7,3 +9,6 @@ venv/
 .pytest_cache/
 frontend_dist/
 node_modules/
+
+# Local VS Code settings
+.vscode/

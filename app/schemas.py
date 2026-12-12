@@ -37,6 +37,10 @@ class AuthOut(BaseModel):
     csrf_token: str
 
 
+class RegistrationOut(BaseModel):
+    message: str
+
+
 # ---------- lists ----------
 class ListIn(BaseModel):
     name: str = Field(max_length=100)
