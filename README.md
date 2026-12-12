@@ -301,9 +301,9 @@ python -m alembic revision --autogenerate -m "describe change"   # after editing
 
 | | |
 |---|---|
-| **App** | https://YOUR-APP.onrender.com |
+| **App** | https://daymark-ma53.onrender.com |
 | **Email** | judge@daymark.app |
-| **Password** | *(add here)* |
+| **Password** | *(Daymark-Judge-2026)* |
 
 The account has 3 lists (Work, Personal, Reading) with a mix of open and completed tasks.
 
