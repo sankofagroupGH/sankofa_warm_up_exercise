@@ -5,9 +5,9 @@ You create an account, make task lists (School, Work, Personal…), add tasks an
 
 | | |
 |---|---|
-| **Live app** | https://YOUR-APP.onrender.com *(update after deploying)* |
+| **Live app** | https://daymark-ma53.onrender.com/   |
 | **Source code** | https://github.com/sankofagroupGH/sankofa_warm_up_exercise |
-| **Judge login** | See [Test account for judges](#test-account-for-judges) |
+| **Judge login** | See [judge@daymark.app](Daymark-Judge-2026) |
 
 ---
 
@@ -319,3 +319,13 @@ The account has 3 lists (Work, Personal, Reading) with a mix of open and complet
 ---
 
 *Built by Team Sankofa for the ATF AI Challenge.*
+## Team
+
+| Name | Role | GitHub |
+|---|---|---|
+| Fadel | Backend Developer: API, database, authentication, deployment | [@Fadel333](https://github.com/Fadel333) |
+| Micson | Frontend Developer: UI/UX design, React app, Docker build | @… |
+| Kwodwo Asiri Kayode Opoku |  Frontend Developer: UI design| [@kay-all-day](https://github.com/kay-all-day) |
+| Abdul Samiu Ali  | Backend Developer: Software Tester  | [@abdulsamiuali-26](https://github.com/abdulsamiuali-26) |
+
+|Built by Team Sankofa for the ATF AI Challenge.|
