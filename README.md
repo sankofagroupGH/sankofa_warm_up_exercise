@@ -5,9 +5,9 @@ You create an account, make task lists (School, Work, Personal…), add tasks an
 
 | | |
 |---|---|
-| **Live app** | https://daymark-ma53.onrender.com/   |
+| **Live app** | https://daymark-ma53.onrender.com |
 | **Source code** | https://github.com/sankofagroupGH/sankofa_warm_up_exercise |
-| **Judge login** | See [judge@daymark.app](Daymark-Judge-2026) |
+| **Judge login** | See [Test account for judges](#test-account-for-judges) |
 
 ---
 
@@ -72,6 +72,10 @@ sankofa_warm_up_exercise/
 │   ├── schemas.py         # input checks and response shapes
 │   ├── security.py        # password hashing, sessions, cookies
 │   ├── deps.py            # "who is logged in", CSRF check, ownership check
+│   ├── browser_security.py  # Origin / Fetch Metadata checks
+│   ├── login_rate_limit.py  # login and registration rate limits
+│   ├── client_ip.py         # works out the real client IP behind Render
+│   ├── cleanup_sessions.py  # deletes expired sessions (run as a daily job)
 │   └── routers/
 │       ├── auth.py        # /api/auth/...
 │       ├── lists.py       # /api/lists/...
@@ -79,7 +83,9 @@ sankofa_warm_up_exercise/
 ├── alembic/               # database migrations (creates the tables)
 ├── scripts/seed_demo.py   # creates the judge account with sample data
 ├── tests/                 # automated tests
-├── frontend/              # React app source
+├── frontend/              # React (Vite) app source
+├── docs/                  # frontend PRD, architecture, UI/UX spec, integration report
+├── Dockerfile             # builds the React app and the backend into one image
 ├── render.yaml            # deployment settings for Render
 ├── requirements.txt       # Python packages
 ├── .env.example           # template for your settings (no real secrets)
@@ -288,12 +294,20 @@ python -m alembic revision --autogenerate -m "describe change"   # after editing
 2. **Frontend build:** Render's Docker build runs `npm ci` and `npm run build`, then copies Vite's `dist/` output into the FastAPI image as `frontend_dist/`.
 3. **Render:** go to **New + → Blueprint**, pick this repo, and add the Neon string as `DATABASE_URL`. `render.yaml` generates `SECRET_KEY` and sets the production and Render client-IP modes.
 4. **Start-up:** each deploy runs `alembic upgrade head` before Uvicorn. Render provides HTTPS automatically.
-5. **Check:** open `https://YOUR-APP.onrender.com/api/health`. It should show `{"status": "ok"}`.
+5. **Check:** open `https://daymark-ma53.onrender.com/api/health`. It should show `{"status": "ok"}`.
 6. **Expired session cleanup:** configure a daily Render Cron Job using the same production `DATABASE_URL`, `ENVIRONMENT=production`, and the web service's `SECRET_KEY`; use Docker command `python -m app.cleanup_sessions`. Store/reuse secrets through Render's environment configuration, never in the repository. The command deletes only sessions whose indexed `expires_at` is past. A scheduled job is not included in `render.yaml`, so it must be set up separately.
-7. **Judge account:** in Render's **Shell** tab, run:
+7. **Judge account:** Render's free plan has no Shell, so run the seed script from your own computer with `.env` pointing at the production Neon database:
+   ```bat
+   :: Windows (cmd)
+   set DEMO_EMAIL=judge@daymark.app
+   set DEMO_PASSWORD=your-password
+   python -m scripts.seed_demo
+   ```
    ```bash
+   # Mac / Linux
    DEMO_EMAIL=judge@daymark.app DEMO_PASSWORD='your-password' python -m scripts.seed_demo
    ```
+   The script deletes and recreates that account, so never point it at a real user's email.
 
 ---
 
@@ -303,7 +317,7 @@ python -m alembic revision --autogenerate -m "describe change"   # after editing
 |---|---|
 | **App** | https://daymark-ma53.onrender.com |
 | **Email** | judge@daymark.app |
-| **Password** | *(Daymark-Judge-2026)* |
+| **Password** | `Daymark-Judge-2026` |
 
 The account has 3 lists (Work, Personal, Reading) with a mix of open and completed tasks.
 
@@ -318,14 +332,15 @@ The account has 3 lists (Work, Personal, Reading) with a mix of open and complet
 
 ---
 
-*Built by Team Sankofa for the ATF AI Challenge.*
 ## Team
 
 | Name | Role | GitHub |
 |---|---|---|
 | Fadel | Backend Developer: API, database, authentication, deployment | [@Fadel333](https://github.com/Fadel333) |
 | Micson | Frontend Developer: UI/UX design, React app, Docker build | @… |
-| Kwodwo Asiri Kayode Opoku |  Frontend Developer: UI design| [@kay-all-day](https://github.com/kay-all-day) |
-| Abdul Samiu Ali  | Backend Developer: Software Tester  | [@abdulsamiuali-26](https://github.com/abdulsamiuali-26) |
+| Kwodwo Asiri Kayode Opoku | Frontend Developer: UI design | [@kay-all-day](https://github.com/kay-all-day) |
+| Abdul Samiu Ali | Software Tester | [@abdulsamiuali-26](https://github.com/abdulsamiuali-26) |
 
-|Built by Team Sankofa for the ATF AI Challenge.|
+---
+
+*Built by Team Sankofa for the ATF AI Challenge.*
